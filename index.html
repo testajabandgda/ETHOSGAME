@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Crypto Neon Shooter — Fixed</title>
+<style>
+  :root{
+    --bg1: #020617;
+    --bg2: #071026;
+    --neon-a: #00f0ff;
+    --neon-b: #7c3aed;
+    --accent: #ff4d6d;
+    --glass: rgba(255,255,255,0.04);
+  }
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg1),var(--bg2));font-family:Inter,Segoe UI,Roboto,Arial;color:#e6f7ff;display:flex;align-items:center;justify-content:center;}
+  .frame{width:1000px;max-width:96%;height:700px;border-radius:14px;overflow:hidden;position:relative;box-shadow:0 20px 60px rgba(0,0,0,0.6);background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(0,0,0,0.12));}
+  canvas{display:block;width:100%;height:100%;background:radial-gradient(ellipse at top left, rgba(124,58,237,0.06), rgba(0,0,0,0));cursor:none}
+  .hud{position:absolute;left:16px;top:12px;color:#bfefff;font-weight:800;z-index:40;text-shadow:0 6px 20px rgba(0,0,0,0.6);}
+  .hud .right{position:absolute;right:16px;top:12px;}
+  .watermark{position:absolute;right:14px;bottom:12px;background:linear-gradient(90deg,rgba(124,58,237,0.08),rgba(0,240,255,0.04));padding:8px 12px;border-radius:12px;color:#9fe8ff;font-weight:800;font-size:13px;z-index:60;cursor:pointer;border:1px solid rgba(255,255,255,0.02)}
+  .cross{position:fixed;width:64px;height:64px;margin-left:-32px;margin-top:-32px;pointer-events:none;z-index:60;transform:translateZ(0)}
+  .menu{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;z-index:50;background:linear-gradient(180deg, rgba(0,0,0,0.55), rgba(0,0,0,0.25));backdrop-filter:blur(4px);}
+  .title{font-size:28px;font-weight:900;color:var(--neon-a);text-shadow:0 6px 30px rgba(0,240,255,0.06);margin-bottom:8px}
+  .btn{background:linear-gradient(90deg,var(--neon-a),var(--neon-b));color:#041226;padding:12px 24px;border-radius:12px;border:0;font-weight:900;cursor:pointer;box-shadow:0 12px 30px rgba(0,240,255,0.06);font-size:16px}
+  .sub{color:#9fd8ff;margin-top:8px;font-size:14px}
+  .modal{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:80;pointer-events:none}
+  .popup{pointer-events:auto;background:linear-gradient(180deg,#071026,#0b1630);padding:20px;border-radius:14px;min-width:360px;text-align:center;box-shadow:0 22px 68px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.04)}
+  .popup h2{margin:0;color:var(--neon-a);font-size:22px}
+  .code{margin-top:12px;font-family:monospace;font-weight:900;padding:12px 16px;border-radius:10px;background:linear-gradient(90deg,#021826,#052a3a);color:#bdf7ff;letter-spacing:3px;display:inline-block;border:1px solid rgba(255,255,255,0.04)}
+  .row{display:flex;gap:10px;justify-content:center;margin-top:14px}
+  .copy{padding:8px 12px;border-radius:10px;border:0;background:linear-gradient(90deg,var(--neon-b),var(--accent));color:#041226;font-weight:800;cursor:pointer}
+  .linkbtn{padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#9fd8ff;cursor:pointer}
+  .note{position:absolute;left:16px;bottom:14px;color:#85d4ff;font-size:13px;z-index:40}
+</style>
+</head>
+<body>
+  <div class="frame" id="frame">
+    <div class="hud" id="hud">Score: <span id="score">0</span></div>
+    <div class="hud right" id="timeHud" style="right:16px;left:auto;">Time: <span id="time">60</span>s</div>
+
+    <canvas id="c"></canvas>
+
+    <div class="watermark" id="wm" onclick="window.open('https://x.com/0xclaimius','_blank')">Follow my X @0xclaimius</div>
+
+    <div class="cross" id="cross">
+      <svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+        <defs><filter id="ds"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#00f0ff" flood-opacity="0.12"/></filter></defs>
+        <circle cx="32" cy="32" r="20" stroke="#00f0ff" stroke-width="3" fill="rgba(0,240,255,0.03)" filter="url(#ds)"/>
+        <circle cx="32" cy="32" r="6" fill="#fff"/>
+        <g stroke="#7c3aed" stroke-width="2" stroke-linecap="round"><line x1="32" y1="6" x2="32" y2="14"/><line x1="32" y1="50" x2="32" y2="58"/></g>
+      </svg>
+    </div>
+
+    <div class="menu" id="menu">
+      <div class="title">Crypto Neon Shooter</div>
+      <button class="btn" id="startBtn">START — Auto begins in 3s</button>
+      <div class="sub">Tembak musuh crypto. Dapatkan >60 poin dalam 60 detik untuk membuka AIR CODE.</div>
+    </div>
+
+    <div class="modal" id="modal" style="display:none"></div>
+    <div class="note">Offline — buka file ini di browser</div>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', {alpha:true});
+  const frame = document.getElementById('frame');
+  function resize() {
+    const r = frame.getBoundingClientRect();
+    canvas.width = r.width;
+    canvas.height = r.height;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // HUD
+  const scoreEl = document.getElementById('score');
+  const timeEl = document.getElementById('time');
+  const menu = document.getElementById('menu');
+  const modal = document.getElementById('modal');
+  const cross = document.getElementById('cross');
+
+  let running = false;
+  let score = 0;
+  let timeLeft = 60;
+  const WIN = 60;
+
+  // Crosshair follow (use canvas rect for click coords)
+  let mx = 0, my = 0;
+  document.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mx = e.clientX - rect.left;
+    my = e.clientY - rect.top;
+    cross.style.left = e.clientX + 'px';
+    cross.style.top = e.clientY + 'px';
+  });
+  document.addEventListener('touchmove', (e) => {
+    if(e.touches && e.touches[0]) {
+      const t = e.touches[0];
+      const rect = canvas.getBoundingClientRect();
+      mx = t.clientX - rect.left;
+      my = t.clientY - rect.top;
+      cross.style.left = t.clientX + 'px';
+      cross.style.top = t.clientY + 'px';
+    }
+  }, {passive:true});
+
+  // enemies drawn as canvas shapes (no external assets)
+  const enemies = [];
+  const particles = [];
+
+  function spawnEnemy() {
+    const size = 40 + Math.random() * 44; // 40-84
+    let tries = 0, x, y;
+    do {
+      x = Math.random() * (canvas.width - size - 20) + 10;
+      y = - (size + Math.random() * 120);
+      tries++; if (tries > 40) break;
+    } while(!canPlace(x,y,size));
+    const labels = ['SCAM','BOT','RUG','SPAM'];
+    const label = labels[Math.floor(Math.random()*labels.length)];
+    const speed = 1.0 + Math.random() * 1.6 + score * 0.03;
+    const color = ['#ff6b6b','#ffd166','#7dd3fc','#c7ceea'][Math.floor(Math.random()*4)];
+    enemies.push({x,y,size,vx:(Math.random()-0.5)*0.6, vy:speed, label, color});
+  }
+
+  function canPlace(x,y,size) {
+    for(const e of enemies) {
+      const dx = (e.x + e.size/2) - (x + size/2);
+      const dy = (e.y + e.size/2) - (y + size/2);
+      if (Math.hypot(dx,dy) < (e.size/2 + size/2 + 8)) return false;
+    }
+    return true;
+  }
+
+  function spawnParticles(x,y,color) {
+    for(let i=0;i<14;i++){
+      particles.push({x,y,vx:(Math.random()-0.5)*4, vy:(Math.random()-1.5)*4, life:40+Math.random()*20, color});
+    }
+  }
+
+  // click detection
+  canvas.addEventListener('click', (ev) => {
+    if(!running) return;
+    const rect = canvas.getBoundingClientRect();
+    const cx = ev.clientX - rect.left;
+    const cy = ev.clientY - rect.top;
+    for(let i=enemies.length-1;i>=0;i--){
+      const e = enemies[i];
+      const ex = e.x + e.size/2, ey = e.y + e.size/2;
+      const d = Math.hypot(cx - ex, cy - ey);
+      if (d <= e.size/2) {
+        spawnParticles(ex,ey,e.color);
+        enemies.splice(i,1);
+        score += 1 + (Math.random() < 0.12 ? 1 : 0);
+        scoreEl.textContent = score;
+        return;
+      }
+    }
+  });
+
+  canvas.addEventListener('touchstart', (ev) => {
+    ev.preventDefault();
+    if(!running) return;
+    const t = ev.touches[0];
+    const rect = canvas.getBoundingClientRect();
+    const fake = new MouseEvent('click', {clientX:t.clientX, clientY:t.clientY});
+    canvas.dispatchEvent(fake);
+  }, {passive:false});
+
+  // timer
+  let timerInterval = null;
+  function startTimer(){
+    timeLeft = 60;
+    timeEl.textContent = timeLeft;
+    timerInterval = setInterval(()=> {
+      timeLeft--;
+      timeEl.textContent = timeLeft;
+      if(timeLeft <= 0) finish();
+    }, 1000);
+  }
+
+  function finish() {
+    running = false;
+    clearInterval(timerInterval);
+    showResult(score > WIN);
+  }
+
+  function showResult(won) {
+    modal.style.display = 'flex';
+    modal.innerHTML = '';
+    const popup = document.createElement('div');
+    popup.className = 'popup';
+    if(won) {
+      const code = randomCode();
+      popup.innerHTML = `<h2>🎉 AIR CODE UNLOCKED 🎉</h2><div style="margin-top:8px;color:#bfe8ff;font-weight:700">You scored ${score} — Congrats!</div>
+        <div class="code">${code}</div>
+        <div class="row"><button class="copy" id="copyBtn">Copy</button><button class="linkbtn" id="claimBtn">Claim at ethos.vision</button></div>`;
+      modal.appendChild(popup);
+      modal.style.pointerEvents = 'auto';
+      document.getElementById('copyBtn').addEventListener('click', ()=> {
+        navigator.clipboard && navigator.clipboard.writeText(code);
+        document.getElementById('copyBtn').textContent = 'Copied!';
+      });
+      document.getElementById('claimBtn').addEventListener('click', ()=> {
+        window.open('https://ethos.vision/','_blank');
+      });
+    } else {
+      popup.innerHTML = `<h2>GAME OVER</h2><div style="margin-top:8px;color:#bfe8ff;font-weight:700">Score: ${score}</div>
+        <div style="margin-top:10px;color:#9fd8ff">Get more than ${WIN} points to unlock the AIR CODE from @Etherium_OS</div>
+        <div class="row"><button class="linkbtn" id="retry">Back to Menu</button></div>`;
+      modal.appendChild(popup);
+      modal.style.pointerEvents = 'auto';
+      document.getElementById('retry').addEventListener('click', ()=> {
+        modal.style.display = 'none';
+        showMenu();
+      });
+    }
+  }
+
+  function randomCode(){
+    const pool = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let s = '';
+    for(let i=0;i<8;i++) s += pool.charAt(Math.floor(Math.random()*pool.length));
+    return s;
+  }
+
+  // menu controls
+  const startBtn = document.getElementById('startBtn');
+  startBtn.addEventListener('click', ()=> {
+    menu.style.display = 'none';
+    resetAndStart();
+  });
+
+  // auto-start countdown so user sees it start
+  let countdown = 3;
+  const autoInterval = setInterval(()=>{
+    startBtn.textContent = `START — Auto begins in ${countdown}s`;
+    countdown--;
+    if(countdown < 0){
+      clearInterval(autoInterval);
+      menu.style.display = 'none';
+      resetAndStart();
+    }
+  }, 1000);
+
+  function resetAndStart(){
+    score = 0; enemies.length = 0; particles.length = 0;
+    scoreEl.textContent = score;
+    running = true;
+    startTimer();
+  }
+
+  // game loop
+  let spawnTimer = 0;
+  function loop(){
+    // draw background
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const g = ctx.createLinearGradient(0,0,canvas.width,canvas.height);
+    g.addColorStop(0,'rgba(10,14,30,0.6)'); g.addColorStop(1,'rgba(2,6,23,0.6)');
+    ctx.fillStyle = g; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // subtle grid lines
+    ctx.save();
+    ctx.globalAlpha = 0.03;
+    ctx.strokeStyle = '#00f0ff';
+    for(let i=0;i<canvas.width;i+=56){
+      ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,canvas.height); ctx.stroke();
+    }
+    for(let j=0;j<canvas.height;j+=56){
+      ctx.beginPath(); ctx.moveTo(0,j); ctx.lineTo(canvas.width,j); ctx.stroke();
+    }
+    ctx.restore();
+
+    // spawn
+    if(running){
+      spawnTimer++;
+      const spawnRate = Math.max(8, 26 - Math.floor(score/3));
+      if(spawnTimer > spawnRate){
+        spawnEnemy();
+        spawnTimer = 0;
+      }
+    }
+
+    // update enemies
+    for(let i=enemies.length-1;i>=0;i--){
+      const e = enemies[i];
+      e.x += e.vx; e.y += e.vy; e.vx += (Math.random()-0.5)*0.06;
+      // shadow
+      ctx.globalAlpha = 0.14;
+      ctx.beginPath();
+      ctx.ellipse(e.x + e.size/2 + 6, e.y + e.size - 6, e.size*0.44, e.size*0.16, 0, 0, Math.PI*2);
+      ctx.fillStyle = '#000'; ctx.fill();
+      ctx.globalAlpha = 1;
+      // body - rounded rect with neon stroke
+      const radius = e.size * 0.14;
+      ctx.beginPath();
+      ctx.fillStyle = e.color;
+      roundRectPath(e.x, e.y, e.size, e.size, radius);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // inner emblem circle
+      ctx.beginPath();
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.arc(e.x + e.size/2, e.y + e.size*0.4, e.size*0.28, 0, Math.PI*2);
+      ctx.fill();
+      // label
+      ctx.fillStyle = '#00131a';
+      ctx.font = Math.max(12, e.size*0.18) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(e.label, e.x + e.size/2, e.y + e.size*0.78);
+      // remove offscreen
+      if(e.y > canvas.height + 120) enemies.splice(i,1);
+    }
+
+    // particles
+    for(let i=particles.length-1;i>=0;i--){
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life--;
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life/60));
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, 3, 3);
+      ctx.globalAlpha = 1;
+      if(p.life <= 0) particles.splice(i,1);
+    }
+
+    // HUD on canvas (optional enhancements)
+    ctx.fillStyle = 'rgba(255,255,255,0.02)';
+    ctx.fillRect(12, canvas.height - 56, 220, 44);
+
+    requestAnimationFrame(loop);
+  }
+
+  function roundRectPath(x,y,w,h,r){
+    ctx.moveTo(x + r, y);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // start loop
+  loop();
+
+})();
+</script>
+</body>
+</html>
